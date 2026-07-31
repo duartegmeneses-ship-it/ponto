@@ -1,0 +1,1289 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controlo de Ponto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#10161d;
+    --panel:#171f28;
+    --panel-2:#1d2733;
+    --line:#2a3542;
+    --text:#e8edf2;
+    --muted:#7c8a9a;
+    --amber:#d99a3d;
+    --amber-dim:#7a5a2a;
+    --pos:#4fa88f;
+    --neg:#c1583f;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,.display{ font-family:'Space Grotesk',sans-serif; }
+  .mono{ font-family:'JetBrains Mono',monospace; }
+  #app{ max-width:920px; margin:0 auto; padding:20px 16px 90px; }
+
+  /* ---- Login ---- */
+  #login-screen{
+    min-height:100vh; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:18px;
+  }
+  #login-screen h1{ font-size:28px; margin:0; letter-spacing:-0.02em; }
+  #login-screen p{ color:var(--muted); margin:0; font-size:14px; }
+  .login-box{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:24px; width:300px; display:flex; flex-direction:column; gap:10px; }
+  input, select{
+    background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    padding:10px 12px; border-radius:8px; font-size:14px; font-family:inherit; width:100%;
+  }
+  input:focus, select:focus{ outline:2px solid var(--amber-dim); border-color:var(--amber); }
+  button{
+    cursor:pointer; border:none; border-radius:9px; padding:10px 16px; font-family:'Space Grotesk',sans-serif;
+    font-weight:600; font-size:14px; transition:transform .08s ease, opacity .15s ease;
+  }
+  button:active{ transform:scale(0.97); }
+  button.primary{ background:var(--amber); color:#1a1206; }
+  button.ghost{ background:transparent; color:var(--text); border:1px solid var(--line); }
+  button.danger{ background:transparent; color:var(--neg); border:1px solid var(--neg); }
+  .error-msg{ color:var(--neg); font-size:13px; min-height:16px; }
+
+  /* ---- Header / nav ---- */
+  header.top{ display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; gap:10px; }
+  header.top h1{ font-size:20px; margin:0; }
+  header.top .saldo-pill{
+    font-family:'JetBrains Mono',monospace; font-size:14px; padding:6px 12px; border-radius:20px;
+    border:1px solid var(--line); background:var(--panel);
+  }
+  nav.tabs{ display:flex; gap:6px; overflow-x:auto; margin-bottom:20px; border-bottom:1px solid var(--line); padding-bottom:0; }
+  nav.tabs button{
+    background:none; color:var(--muted); border:none; border-radius:0; padding:10px 12px; white-space:nowrap;
+    border-bottom:2px solid transparent;
+  }
+  nav.tabs button.active{ color:var(--amber); border-bottom:2px solid var(--amber); }
+
+  .card{ background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:18px; margin-bottom:14px; }
+  .card h2{ font-size:14px; text-transform:uppercase; letter-spacing:0.06em; color:var(--muted); margin:0 0 12px; font-family:'Inter'; font-weight:600; }
+  .grid-2{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .grid-3{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  @media(max-width:640px){ .grid-2,.grid-3{ grid-template-columns:1fr; } }
+
+  /* ---- Hero ring ---- */
+  .hero{ display:flex; align-items:center; gap:22px; flex-wrap:wrap; }
+  .ring-wrap{ position:relative; width:168px; height:168px; flex-shrink:0; }
+  .ring-wrap svg{ transform:rotate(-90deg); }
+  .ring-bg{ stroke:var(--panel-2); }
+  .ring-fg{ stroke:var(--amber); stroke-linecap:round; transition:stroke-dashoffset 0.6s ease, stroke 0.4s ease; }
+  .ring-label{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .ring-label .big{ font-family:'JetBrains Mono',monospace; font-size:26px; font-weight:700; }
+  .ring-label .small{ font-size:11px; color:var(--muted); margin-top:2px; }
+  .hero-info{ flex:1; min-width:200px; }
+  .hero-info .stat-row{ display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+  .hero-info .stat-row:last-child{ border-bottom:none; }
+  .hero-info .stat-row span.v{ font-family:'JetBrains Mono',monospace; }
+
+  .stat-block{ text-align:left; }
+  .stat-block .label{ font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .stat-block .value{ font-family:'JetBrains Mono',monospace; font-size:22px; font-weight:700; }
+  .pos{ color:var(--pos); } .neg{ color:var(--neg); }
+
+  /* ---- Picagens ---- */
+  .clock-buttons{ display:flex; gap:12px; margin-bottom:16px; }
+  .clock-buttons button{ flex:1; padding:18px; font-size:16px; }
+  .btn-entrada{ background:var(--pos); color:#08201a; }
+  .btn-saida{ background:var(--neg); color:#280e08; }
+  .timeline{ list-style:none; margin:0; padding:0; }
+  .timeline li{
+    display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--line); font-size:14px;
+  }
+  .timeline li:last-child{ border-bottom:none; }
+  .dot{ width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+  .dot.entrada{ background:var(--pos); } .dot.saida{ background:var(--neg); }
+  .timeline .hora{ font-family:'JetBrains Mono',monospace; width:60px; }
+  .timeline .tag{ color:var(--muted); flex:1; }
+  .timeline .manual-flag{ font-size:11px; color:var(--amber); border:1px solid var(--amber-dim); padding:1px 6px; border-radius:10px; }
+  .timeline button.rm{ background:none; border:none; color:var(--muted); font-size:16px; padding:2px 6px; }
+  .date-nav{ display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .date-nav input[type=date]{ width:auto; flex:1; }
+  .holiday-badge{ font-size:12px; color:var(--amber); background:rgba(217,154,61,0.1); padding:3px 8px; border-radius:8px; }
+
+  /* ---- Ausencias / Ferias forms ---- */
+  .form-row{ display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .form-row > *{ flex:1; min-width:130px; }
+  table{ width:100%; border-collapse:collapse; font-size:13px; }
+  th,td{ text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  th{ color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  td.num{ font-family:'JetBrains Mono',monospace; }
+  .badge{ font-size:11px; padding:2px 7px; border-radius:8px; border:1px solid var(--line); }
+  .badge.H{ color:var(--neg); border-color:var(--neg); }
+  .badge.D{ color:var(--amber); border-color:var(--amber-dim); }
+
+  .toast{
+    position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--panel-2);
+    border:1px solid var(--amber); color:var(--text); padding:10px 18px; border-radius:10px; font-size:13px;
+    box-shadow:0 8px 24px rgba(0,0,0,0.4); z-index:50; opacity:0; transition:opacity .3s ease; pointer-events:none;
+  }
+  .toast.show{ opacity:1; }
+
+  .hidden{ display:none !important; }
+  .muted{ color:var(--muted); font-size:12px; }
+  .actions-row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+
+  /* ---- Modal ---- */
+  #modal-overlay{
+    position:fixed; inset:0; background:rgba(6,9,13,0.72); display:flex; align-items:center; justify-content:center;
+    z-index:100; padding:16px;
+  }
+  #modal-box{
+    background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:22px;
+    width:100%; max-width:360px; display:flex; flex-direction:column; gap:12px;
+  }
+  #modal-box h3{ margin:0; font-size:16px; }
+  #modal-box .modal-actions{ display:flex; gap:8px; justify-content:flex-end; margin-top:4px; }
+
+  /* ---- Timeline clicável ---- */
+  .timeline li{ cursor:pointer; }
+  .timeline li:hover{ background:var(--panel-2); border-radius:8px; }
+  .timeline button.rm{ position:relative; z-index:2; }
+
+  /* ---- Aviso de picagem em falta ---- */
+  .falta-item{
+    display:flex; justify-content:space-between; align-items:center; padding:7px 0; border-bottom:1px dashed var(--line); font-size:13px;
+  }
+  .falta-item:last-child{ border-bottom:none; }
+  .falta-item button{ padding:4px 10px; font-size:12px; }
+
+  /* ---- Sparkline ---- */
+  .sparkline-wrap{ width:100%; overflow-x:auto; }
+  .sparkline-wrap svg{ display:block; }
+
+  /* ---- Histórico mensal ---- */
+  .month-nav{ display:flex; align-items:center; gap:10px; margin-bottom:14px; }
+  .month-nav input[type=month]{ width:auto; flex:1; }
+  tr.row-feriado{ opacity:0.55; }
+  tr.row-falta td{ color:var(--neg); }
+  .diff-pos{ color:var(--pos); font-family:'JetBrains Mono',monospace; }
+  .diff-neg{ color:var(--neg); font-family:'JetBrains Mono',monospace; }
+
+  /* ---- Importar / comparar ---- */
+  .drop-import{
+    border:1.5px dashed var(--line); border-radius:12px; padding:20px; text-align:center; color:var(--muted); font-size:13px;
+  }
+  .diff-ok{ color:var(--pos); }
+  .diff-bad{ color:var(--neg); font-weight:600; }
+</style>
+</head>
+<body>
+
+<div id="login-screen">
+  <h1>Controlo de Ponto</h1>
+  <p>Registo pessoal de picagens e banco de horas</p>
+  <div class="login-box">
+    <input type="email" id="login-email" placeholder="email">
+    <input type="password" id="login-pass" placeholder="password">
+    <button class="primary" id="btn-login">Entrar</button>
+    <button class="ghost" id="btn-signup">Criar conta</button>
+    <div class="error-msg" id="login-error"></div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <header class="top">
+    <h1>Controlo de Ponto</h1>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span class="saldo-pill">Banco: <span id="pill-banco" class="mono">--:--</span></span>
+      <button class="ghost" id="btn-logout">Sair</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="dashboard" class="active">Dashboard</button>
+    <button data-tab="picagens">Picagens</button>
+    <button data-tab="ausencias">Ausências</button>
+    <button data-tab="ferias">Férias</button>
+    <button data-tab="historico">Histórico</button>
+    <button data-tab="config">Configuração</button>
+  </nav>
+
+  <!-- ===================== DASHBOARD ===================== -->
+  <section id="tab-dashboard">
+    <div class="card">
+      <h2>Hoje</h2>
+      <div class="hero">
+        <div class="ring-wrap">
+          <svg width="168" height="168">
+            <circle class="ring-bg" cx="84" cy="84" r="72" stroke-width="12" fill="none"/>
+            <circle class="ring-fg" id="ring-fg" cx="84" cy="84" r="72" stroke-width="12" fill="none"
+                    stroke-dasharray="452.16" stroke-dashoffset="452.16"/>
+          </svg>
+          <div class="ring-label">
+            <div class="big" id="ring-time">00:00:00</div>
+            <div class="small" id="ring-sub">até às 7h</div>
+          </div>
+        </div>
+        <div class="hero-info">
+          <div class="stat-row"><span>Trabalhado hoje</span><span class="v" id="stat-hoje-trabalhado">00:00</span></div>
+          <div class="stat-row"><span>Estado</span><span class="v" id="stat-hoje-estado">—</span></div>
+          <div class="stat-row"><span>Esta semana</span><span class="v" id="stat-semana">00:00</span></div>
+          <div class="stat-row"><span>Este mês</span><span class="v" id="stat-mes">00:00</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card stat-block">
+        <div class="label">Banco de horas</div>
+        <div class="value mono" id="dash-banco">0:00</div>
+      </div>
+      <div class="card stat-block">
+        <div class="label">Folgas transitadas disponíveis</div>
+        <div class="value mono" id="dash-folgas">0</div>
+      </div>
+      <div class="card stat-block">
+        <div class="label">Total dias de férias restantes</div>
+        <div class="value mono" id="dash-ferias-total">0</div>
+      </div>
+    </div>
+
+    <div class="card hidden" id="card-faltas">
+      <h2>Picagens em falta</h2>
+      <div id="faltas-lista"></div>
+    </div>
+
+    <div class="card">
+      <h2>Evolução do banco de horas</h2>
+      <div class="sparkline-wrap" id="sparkline-wrap"></div>
+    </div>
+
+    <div class="card">
+      <h2>Férias por categoria</h2>
+      <div class="grid-3">
+        <div class="stat-block"><div class="label">Ano Admissão</div><div class="value mono" id="dash-fa-admissao">0</div></div>
+        <div class="stat-block"><div class="label">Ano Anterior</div><div class="value mono" id="dash-fa-anterior">0</div></div>
+        <div class="stat-block"><div class="label">Ano Curso</div><div class="value mono" id="dash-fa-curso">0</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Exportar</h2>
+      <p class="muted">Exporta picagens, ausências e resumo de saldos para Excel, para comparares com o relatório da empresa.</p>
+      <button class="primary" id="btn-export">Exportar para Excel</button>
+    </div>
+  </section>
+
+  <!-- ===================== PICAGENS ===================== -->
+  <section id="tab-picagens" class="hidden">
+    <div class="card">
+      <div class="date-nav">
+        <button class="ghost" id="dia-prev">←</button>
+        <input type="date" id="picagem-data">
+        <button class="ghost" id="dia-next">→</button>
+        <span class="holiday-badge hidden" id="dia-holiday-badge"></span>
+      </div>
+      <div class="clock-buttons">
+        <button class="btn-entrada" id="btn-entrada">Picar Entrada</button>
+        <button class="btn-saida" id="btn-saida">Picar Saída</button>
+      </div>
+      <ul class="timeline" id="picagens-lista"></ul>
+      <div class="actions-row">
+        <button class="ghost" id="btn-add-manual">+ Adicionar picagem manual</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== AUSENCIAS ===================== -->
+  <section id="tab-ausencias" class="hidden">
+    <div class="card">
+      <h2>Registar ausência</h2>
+      <div class="form-row">
+        <select id="aus-codigo"></select>
+        <input type="date" id="aus-data-inicio">
+        <input type="date" id="aus-data-fim">
+      </div>
+      <div class="form-row">
+        <input type="number" id="aus-horas" placeholder="Horas a descontar" step="0.5" class="hidden">
+        <input type="text" id="aus-obs" placeholder="Observações (opcional)">
+      </div>
+      <button class="primary" id="btn-add-ausencia">Registar</button>
+    </div>
+    <div class="card">
+      <h2>Histórico de ausências</h2>
+      <table>
+        <thead><tr><th>Data</th><th>Código</th><th>Descrição</th><th>Desconto</th><th></th></tr></thead>
+        <tbody id="ausencias-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== FERIAS ===================== -->
+  <section id="tab-ferias" class="hidden">
+    <div class="card">
+      <h2>Saldos iniciais de férias (dias)</h2>
+      <p class="muted">Define aqui os dias com que começas cada bolsa (consulta o teu recibo/RH). As ausências de férias vão descontando automaticamente.</p>
+      <div class="form-row">
+        <div class="stat-block"><div class="label">Ano Admissão</div><input type="number" id="ferias-admissao" step="0.5"></div>
+        <div class="stat-block"><div class="label">Ano Anterior</div><input type="number" id="ferias-anterior" step="0.5"></div>
+        <div class="stat-block"><div class="label">Ano Curso</div><input type="number" id="ferias-curso" step="0.5"></div>
+      </div>
+      <button class="primary" id="btn-save-ferias">Guardar saldos iniciais</button>
+    </div>
+    <div class="card">
+      <h2>Consumo por categoria</h2>
+      <table>
+        <thead><tr><th>Categoria</th><th>Inicial</th><th>Usado</th><th>Restante</th></tr></thead>
+        <tbody id="ferias-resumo-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== HISTORICO ===================== -->
+  <section id="tab-historico" class="hidden">
+    <div class="card">
+      <h2>Folha de ponto mensal</h2>
+      <div class="month-nav">
+        <button class="ghost" id="mes-prev">←</button>
+        <input type="month" id="historico-mes">
+        <button class="ghost" id="mes-next">→</button>
+      </div>
+      <table>
+        <thead><tr><th>Data</th><th>Dia</th><th>Entrada/Saída</th><th>Trabalhado</th><th>Diferença</th><th>Estado</th></tr></thead>
+        <tbody id="historico-tbody"></tbody>
+      </table>
+      <div class="actions-row">
+        <span class="muted">Total do mês: <strong class="mono" id="historico-total">0:00</strong></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Comparar com relatório da empresa</h2>
+      <p class="muted">Importa o ficheiro exportado pela empresa (.csv ou .xlsx, com uma coluna de data e uma de horas trabalhadas) para comparares dia a dia com o que registaste aqui.</p>
+      <div class="drop-import">
+        <input type="file" id="import-file" accept=".csv,.xlsx,.xls">
+      </div>
+      <table style="margin-top:12px;">
+        <thead><tr><th>Data</th><th>App</th><th>Empresa</th><th>Diferença</th></tr></thead>
+        <tbody id="comparacao-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===================== CONFIG ===================== -->
+  <section id="tab-config" class="hidden">
+    <div class="card">
+      <h2>Banco de horas</h2>
+      <p class="muted">Saldo atual (calculado desde a última zeragem): <strong class="mono" id="cfg-saldo-atual">0:00</strong></p>
+      <p class="muted">A cada +7h no banco, é gerada automaticamente 1 folga transitada. A zeragem semestral repõe o saldo a 0 (positivo ou negativo).</p>
+      <button class="danger" id="btn-zeragem">Fazer zeragem semestral agora</button>
+      <div class="muted" style="margin-top:8px;">Última zeragem: <span id="cfg-ultima-zeragem">nunca</span></div>
+    </div>
+    <div class="card">
+      <h2>Feriados considerados (ano atual + próximo)</h2>
+      <p class="muted">Nacionais + municipal de Braga (São João). Usados para não contar como dia de trabalho esperado.</p>
+      <ul id="lista-feriados" style="columns:2; font-size:13px; padding-left:18px;"></ul>
+    </div>
+    <div class="card">
+      <h2>Sobre / notas técnicas</h2>
+      <p class="muted">Ferramenta pessoal de acompanhamento, para comparar com o sistema oficial da empresa. Preenche a tua configuração Firebase no início do &lt;script&gt; antes de publicar.</p>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+<div id="modal-overlay" class="hidden"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword,
+  createUserWithEmailAndPassword, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore, doc, getDoc, setDoc, collection, addDoc, deleteDoc, updateDoc,
+  getDocs, query, orderBy
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// ======= CONFIGURAÇÃO FIREBASE =======
+const firebaseConfig = {
+  apiKey: "AIzaSyCQwXkBfsa6htJ3elrs8II7A9FEpiX8nak",
+  authDomain: "ponto-f63b9.firebaseapp.com",
+  projectId: "ponto-f63b9",
+  storageBucket: "ponto-f63b9.firebasestorage.app",
+  messagingSenderId: "990076124173",
+  appId: "1:990076124173:web:d68fb5eaaacac298a5a944"
+};
+// =========================================================
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const DIA_HORAS = 7;
+let uid = null;
+
+// ---------- Ausências: tabela de referência ----------
+const AUSENCIAS = [
+  {codigo:'AT', nome:'Acidente Trabalho', desconto:null},
+  {codigo:'ANIV', nome:'Aniversário', desconto:null},
+  {codigo:'APOIO', nome:'Apoio Escolar', desconto:null},
+  {codigo:'AFAMI', nome:'Assistência a Familiar', desconto:null},
+  {codigo:'AFILH', nome:'Assistência a Filho', desconto:null},
+  {codigo:'DS', nome:'Atividade Sindical', desconto:null},
+  {codigo:'AM', nome:'Atos Médicos', desconto:'H'},
+  {codigo:'BSEGU', nome:'Baixa Seguro', desconto:null},
+  {codigo:'BSS', nome:'Baixa SS', desconto:null},
+  {codigo:'CE', nome:'Campanha Eleitoral', desconto:null},
+  {codigo:'CPN', nome:'Consulta Pré-Natal/PMA', desconto:null},
+  {codigo:'ALEIT', nome:'Dispensa Aleitação', desconto:null},
+  {codigo:'DOENÇ', nome:'Doença', desconto:null},
+  {codigo:'LUTOF', nome:'Falecimento Familiar', desconto:null},
+  {codigo:'FÉAD0', nome:'Férias Ano Admissão', desconto:'D', categoria:'admissao'},
+  {codigo:'FÉRAN0', nome:'Férias Ano Anterior', desconto:'D', categoria:'anterior'},
+  {codigo:'FÉRIA0', nome:'Férias Ano Curso', desconto:'D', categoria:'curso'},
+  {codigo:'FLG', nome:'Folga', desconto:null},
+  {codigo:'FLGTR0', nome:'Folgas Transitadas', desconto:'D', categoria:'transitadas'},
+  {codigo:'FORMA', nome:'Formação', desconto:null},
+  {codigo:'GZHOR', nome:'Gozo Horas', desconto:'H'},
+  {codigo:'GREVE', nome:'Greve', desconto:null},
+  {codigo:'CASAM', nome:'Licença Casamento', desconto:null},
+  {codigo:'PAREN', nome:'Licença Parentalidade', desconto:null},
+  {codigo:'LSVEN', nome:'Licença s/ Vencimento', desconto:null},
+  {codigo:'SVEXT', nome:'Serviço Externo', desconto:null},
+  {codigo:'SPINV', nome:'Suspensão Pensão Invalidez', desconto:null},
+  {codigo:'TCASA', nome:'Teletrabalho', desconto:null},
+  {codigo:'TOLER', nome:'Tolerância', desconto:null},
+  {codigo:'ETE', nome:'Trabalhador Estudante', desconto:null},
+  {codigo:'TRIB', nome:'Tribunal', desconto:null},
+];
+function ausenciaInfo(codigo){ return AUSENCIAS.find(a=>a.codigo===codigo); }
+
+// ---------- Feriados ----------
+function calcularPascoa(ano){
+  const a=ano%19,b=Math.floor(ano/100),c=ano%100,d=Math.floor(b/4),e=b%4,
+        f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
+        h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,
+        l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+        mes=Math.floor((h+l-7*m+114)/31), dia=((h+l-7*m+114)%31)+1;
+  return new Date(ano, mes-1, dia);
+}
+function addDias(date,n){ const d=new Date(date); d.setDate(d.getDate()+n); return d; }
+function fmtISO(d){ return d.toISOString().slice(0,10); }
+function feriadosDoAno(ano){
+  const pascoa = calcularPascoa(ano);
+  const lista = [
+    {d:`${ano}-01-01`, n:'Ano Novo'},
+    {d:`${ano}-04-25`, n:'Dia da Liberdade'},
+    {d:`${ano}-05-01`, n:'Dia do Trabalhador'},
+    {d:`${ano}-06-10`, n:'Dia de Portugal'},
+    {d:`${ano}-06-24`, n:'São João (Braga)'},
+    {d:`${ano}-08-15`, n:'Assunção de Nossa Senhora'},
+    {d:`${ano}-10-05`, n:'Implantação da República'},
+    {d:`${ano}-11-01`, n:'Todos os Santos'},
+    {d:`${ano}-12-01`, n:'Restauração da Independência'},
+    {d:`${ano}-12-08`, n:'Imaculada Conceição'},
+    {d:`${ano}-12-25`, n:'Natal'},
+    {d:fmtISO(addDias(pascoa,-2)), n:'Sexta-feira Santa'},
+    {d:fmtISO(addDias(pascoa,60)), n:'Corpo de Deus'},
+  ];
+  return lista;
+}
+let FERIADOS_MAP = {};
+function carregarFeriados(){
+  const anoAtual = new Date().getFullYear();
+  const todos = [...feriadosDoAno(anoAtual), ...feriadosDoAno(anoAtual+1)];
+  FERIADOS_MAP = {};
+  todos.forEach(f=>FERIADOS_MAP[f.d]=f.n);
+  const ul = document.getElementById('lista-feriados');
+  ul.innerHTML = todos.sort((a,b)=>a.d.localeCompare(b.d))
+    .map(f=>`<li>${f.d} — ${f.n}</li>`).join('');
+}
+function isFeriado(dataISO){ return !!FERIADOS_MAP[dataISO]; }
+function isFimDeSemana(dataISO){
+  const d = new Date(dataISO+'T00:00:00'); const wd = d.getDay();
+  return wd===0 || wd===6;
+}
+function isDiaUtil(dataISO){ return !isFimDeSemana(dataISO) && !isFeriado(dataISO); }
+
+// ---------- Estado em memória (carregado do Firestore) ----------
+let ESTADO = { feriasIniciais:{admissao:0, anterior:0, curso:0}, ultimaZeragem:null };
+let PICAGENS = {};   // { 'YYYY-MM-DD': [{hora, tipo, manual}] }
+let AUSENCIAS_REG = []; // [{id, data, codigo, horas, obs}]
+
+function horasEntre(hIni,hFim){
+  const [h1,m1]=hIni.split(':').map(Number), [h2,m2]=hFim.split(':').map(Number);
+  return ((h2*60+m2)-(h1*60+m1))/60;
+}
+function trabalhadoNoDia(dataISO){
+  const regs = (PICAGENS[dataISO]||[]).slice().sort((a,b)=>a.hora.localeCompare(b.hora));
+  let total=0;
+  for(let i=0;i<regs.length-1;i+=2){
+    if(regs[i].tipo==='entrada' && regs[i+1] && regs[i+1].tipo==='saida'){
+      total += horasEntre(regs[i].hora, regs[i+1].hora);
+    }
+  }
+  // se ficou entrada em aberto (picado mas ainda não saiu), soma até agora
+  if(regs.length%2===1 && regs[regs.length-1].tipo==='entrada' && dataISO===fmtISO(new Date())){
+    const agora = new Date();
+    const horaAgora = String(agora.getHours()).padStart(2,'0')+':'+String(agora.getMinutes()).padStart(2,'0')+':'+String(agora.getSeconds()).padStart(2,'0');
+    total += horasEntre(regs[regs.length-1].hora, horaAgora);
+  }
+  return total;
+}
+function ausenciasDeDiaTotal(dataISO){
+  // devolve se este dia está coberto por uma ausência de tipo D (dia inteiro de férias/folga)
+  return AUSENCIAS_REG.find(a=>a.data===dataISO && ausenciaInfo(a.codigo)?.desconto==='D');
+}
+
+function construirLedger(){
+  // percorre todas as datas relevantes (picagens + ausências H) e monta o livro de movimentos
+  const movimentos = []; // {data, valor}
+  const datasComPicagens = Object.keys(PICAGENS);
+  const datasSet = new Set(datasComPicagens);
+  datasSet.forEach(dataISO=>{
+    if(ausenciasDeDiaTotal(dataISO)) return; // dia coberto por férias/folga, não conta como trabalho
+    if(!isDiaUtil(dataISO)) return;
+    const trabalhado = trabalhadoNoDia(dataISO);
+    if(trabalhado>0){
+      movimentos.push({data:dataISO, valor: trabalhado - DIA_HORAS});
+    }
+  });
+  AUSENCIAS_REG.forEach(a=>{
+    const info = ausenciaInfo(a.codigo);
+    if(info && info.desconto==='H'){
+      movimentos.push({data:a.data, valor: -(a.horas||DIA_HORAS)});
+    }
+  });
+  if(ESTADO.ultimaZeragem){
+    movimentos.push({data:ESTADO.ultimaZeragem, valor:0, zeragem:true});
+  }
+  movimentos.sort((a,b)=> a.data===b.data ? (a.zeragem?1:-1) : a.data.localeCompare(b.data));
+
+  let runningAllTime = 0, folgasGeradas = 0;
+  let runningDesdeZeragem = 0;
+  let passouZeragem = !ESTADO.ultimaZeragem;
+  movimentos.forEach(m=>{
+    if(m.zeragem){
+      runningDesdeZeragem = 0;
+      passouZeragem = true;
+      return;
+    }
+    runningAllTime += m.valor;
+    while(runningAllTime>=DIA_HORAS){ runningAllTime-=DIA_HORAS; folgasGeradas++; }
+    if(passouZeragem) runningDesdeZeragem += m.valor;
+  });
+  const diasUsadosFolgas = AUSENCIAS_REG.filter(a=>a.codigo==='FLGTR0').length;
+  return {
+    saldoBancoHoras: runningDesdeZeragem,
+    folgasDisponiveis: folgasGeradas - diasUsadosFolgas
+  };
+}
+
+function calcularPicagensEmFalta(){
+  const hoje = fmtISO(new Date());
+  const faltas = [];
+  for(let i=1;i<=21;i++){
+    const d = fmtISO(addDias(new Date(), -i));
+    if(d>=hoje) continue;
+    if(!isDiaUtil(d)) continue;
+    if(ausenciasDeDiaTotal(d)) continue;
+    const regs = PICAGENS[d]||[];
+    if(regs.length===0) faltas.push(d);
+  }
+  return faltas.sort();
+}
+
+function historicoSaldoDiario(){
+  // reconstrói a evolução do saldo do banco de horas dia a dia, respeitando zeragens
+  const movimentos = [];
+  Object.keys(PICAGENS).forEach(dataISO=>{
+    if(ausenciasDeDiaTotal(dataISO)) return;
+    if(!isDiaUtil(dataISO)) return;
+    const trabalhado = trabalhadoNoDia(dataISO);
+    if(trabalhado>0) movimentos.push({data:dataISO, valor: trabalhado - DIA_HORAS});
+  });
+  AUSENCIAS_REG.forEach(a=>{
+    const info = ausenciaInfo(a.codigo);
+    if(info && info.desconto==='H') movimentos.push({data:a.data, valor: -(a.horas||DIA_HORAS)});
+  });
+  if(ESTADO.ultimaZeragem) movimentos.push({data:ESTADO.ultimaZeragem, valor:0, zeragem:true});
+  movimentos.sort((a,b)=> a.data===b.data ? (a.zeragem?1:-1) : a.data.localeCompare(b.data));
+
+  const pontos = [];
+  let running = 0;
+  movimentos.forEach(m=>{
+    if(m.zeragem){ running = 0; pontos.push({data:m.data, saldo:running}); return; }
+    running += m.valor;
+    pontos.push({data:m.data, saldo:running});
+  });
+  return pontos;
+}
+
+function renderSparkline(){
+  const wrap = document.getElementById('sparkline-wrap');
+  const pontos = historicoSaldoDiario();
+  if(pontos.length<2){ wrap.innerHTML = '<p class="muted">Ainda não há dados suficientes para o gráfico.</p>'; return; }
+  const w = Math.max(320, pontos.length*22), h=100, pad=14;
+  const valores = pontos.map(p=>p.saldo);
+  const min = Math.min(0,...valores), max = Math.max(0,...valores);
+  const range = (max-min)||1;
+  const x = i => pad + (i/(pontos.length-1))*(w-2*pad);
+  const y = v => h-pad - ((v-min)/range)*(h-2*pad);
+  const pathPts = pontos.map((p,i)=>`${x(i)},${y(p.saldo)}`).join(' ');
+  const zeroY = y(0);
+  wrap.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+    <line x1="${pad}" y1="${zeroY}" x2="${w-pad}" y2="${zeroY}" stroke="#2a3542" stroke-dasharray="3,3"/>
+    <polyline points="${pathPts}" fill="none" stroke="#d99a3d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${x(pontos.length-1)}" cy="${y(pontos[pontos.length-1].saldo)}" r="3.5" fill="#d99a3d"/>
+  </svg>`;
+}
+
+function feriasResumo(){
+  const cats = {admissao:'Ano Admissão', anterior:'Ano Anterior', curso:'Ano Curso'};
+  const usados = {admissao:0, anterior:0, curso:0};
+  AUSENCIAS_REG.forEach(a=>{
+    const info = ausenciaInfo(a.codigo);
+    if(info && info.desconto==='D' && info.categoria && info.categoria!=='transitadas'){
+      usados[info.categoria] += 1;
+    }
+  });
+  const iniciais = ESTADO.feriasIniciais || {admissao:0,anterior:0,curso:0};
+  return Object.keys(cats).map(cat=>({
+    cat, nome:cats[cat], inicial: iniciais[cat]||0, usado: usados[cat],
+    restante: (iniciais[cat]||0) - usados[cat]
+  }));
+}
+
+// ---------- Firestore I/O ----------
+async function carregarTudo(){
+  const cfgSnap = await getDoc(doc(db,'users',uid,'config','estado'));
+  if(cfgSnap.exists()) ESTADO = { ...ESTADO, ...cfgSnap.data() };
+
+  const picSnap = await getDocs(collection(db,'users',uid,'picagens'));
+  PICAGENS = {};
+  picSnap.forEach(d=>{ PICAGENS[d.id] = d.data().registos || []; });
+
+  const ausSnap = await getDocs(query(collection(db,'users',uid,'ausencias'), orderBy('data','desc')));
+  AUSENCIAS_REG = [];
+  ausSnap.forEach(d=>AUSENCIAS_REG.push({id:d.id, ...d.data()}));
+
+  renderTudo();
+}
+async function salvarPicagensDoDia(dataISO){
+  await setDoc(doc(db,'users',uid,'picagens',dataISO), { registos: PICAGENS[dataISO]||[] });
+}
+async function salvarConfig(){
+  await setDoc(doc(db,'users',uid,'config','estado'), ESTADO);
+}
+
+// ---------- UI: navegação ----------
+document.querySelectorAll('nav.tabs button').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('nav.tabs button').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    ['dashboard','picagens','ausencias','ferias','historico','config'].forEach(t=>{
+      document.getElementById('tab-'+t).classList.toggle('hidden', t!==btn.dataset.tab);
+    });
+    if(btn.dataset.tab==='historico') renderHistorico();
+  });
+});
+
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+// ---------- Modal genérico ----------
+function abrirModal({titulo, corpoHTML, onConfirmar, textoConfirmar='Guardar', textoCancelar='Cancelar', semCancelar=false}){
+  const overlay = document.getElementById('modal-overlay');
+  overlay.innerHTML = `
+    <div id="modal-box">
+      <h3>${titulo}</h3>
+      <div id="modal-corpo">${corpoHTML}</div>
+      <div class="modal-actions">
+        ${semCancelar?'':'<button class="ghost" id="modal-cancelar">'+textoCancelar+'</button>'}
+        <button class="primary" id="modal-confirmar">${textoConfirmar}</button>
+      </div>
+    </div>`;
+  overlay.classList.remove('hidden');
+  const fechar = ()=> overlay.classList.add('hidden');
+  document.getElementById('modal-confirmar').addEventListener('click', ()=>{
+    const resultado = onConfirmar();
+    if(resultado!==false) fechar();
+  });
+  const cancelBtn = document.getElementById('modal-cancelar');
+  if(cancelBtn) cancelBtn.addEventListener('click', fechar);
+  overlay.addEventListener('click', (e)=>{ if(e.target===overlay) fechar(); }, {once:true});
+  return fechar;
+}
+
+// ---------- Picagens: data selecionada ----------
+let dataAtualPicagens = fmtISO(new Date());
+document.getElementById('picagem-data').value = dataAtualPicagens;
+document.getElementById('picagem-data').addEventListener('change', e=>{
+  dataAtualPicagens = e.target.value; renderPicagens();
+});
+document.getElementById('dia-prev').addEventListener('click', ()=>{
+  dataAtualPicagens = fmtISO(addDias(dataAtualPicagens+'T00:00:00', -1));
+  document.getElementById('picagem-data').value = dataAtualPicagens; renderPicagens();
+});
+document.getElementById('dia-next').addEventListener('click', ()=>{
+  dataAtualPicagens = fmtISO(addDias(dataAtualPicagens+'T00:00:00', 1));
+  document.getElementById('picagem-data').value = dataAtualPicagens; renderPicagens();
+});
+
+function horaAgora(){
+  const d = new Date();
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
+}
+async function registarPicagem(tipo){
+  const hoje = fmtISO(new Date());
+  const horaCompleta = horaAgora();
+  abrirModal({
+    titulo: tipo==='entrada' ? 'Confirmar entrada' : 'Confirmar saída',
+    corpoHTML: `<p style="margin:0; font-size:14px;">Picaste <strong>${tipo==='entrada'?'entrada':'saída'}</strong> às <span class="mono">${horaCompleta.slice(0,5)}</span>. Confirmas?</p>`,
+    textoConfirmar: 'Confirmar',
+    onConfirmar: async ()=>{
+      PICAGENS[hoje] = PICAGENS[hoje]||[];
+      PICAGENS[hoje].push({hora:horaCompleta, tipo, manual:false});
+      await salvarPicagensDoDia(hoje);
+      showToast((tipo==='entrada'?'Entrada':'Saída')+' picada às '+horaCompleta.slice(0,5));
+      dataAtualPicagens = hoje; document.getElementById('picagem-data').value = hoje;
+      renderTudo();
+    }
+  });
+}
+document.getElementById('btn-entrada').addEventListener('click', ()=>registarPicagem('entrada'));
+document.getElementById('btn-saida').addEventListener('click', ()=>registarPicagem('saida'));
+
+document.getElementById('btn-add-manual').addEventListener('click', ()=>{
+  abrirModal({
+    titulo: 'Adicionar picagem manual',
+    corpoHTML: `
+      <div class="form-row" style="margin-bottom:0;">
+        <input type="time" id="modal-hora" value="09:00">
+        <select id="modal-tipo">
+          <option value="entrada">Entrada</option>
+          <option value="saida">Saída</option>
+        </select>
+      </div>`,
+    textoConfirmar: 'Adicionar',
+    onConfirmar: async ()=>{
+      const hora = document.getElementById('modal-hora').value;
+      const tipo = document.getElementById('modal-tipo').value;
+      if(!hora){ showToast('Indica uma hora.'); return false; }
+      PICAGENS[dataAtualPicagens] = PICAGENS[dataAtualPicagens]||[];
+      PICAGENS[dataAtualPicagens].push({hora: hora+':00', tipo, manual:true});
+      await salvarPicagensDoDia(dataAtualPicagens);
+      renderTudo();
+    }
+  });
+});
+
+function renderPicagens(){
+  document.getElementById('picagem-data').value = dataAtualPicagens;
+  const badge = document.getElementById('dia-holiday-badge');
+  if(isFeriado(dataAtualPicagens)){
+    badge.textContent = 'Feriado: '+FERIADOS_MAP[dataAtualPicagens]; badge.classList.remove('hidden');
+  } else if(isFimDeSemana(dataAtualPicagens)){
+    badge.textContent = 'Fim de semana'; badge.classList.remove('hidden');
+  } else { badge.classList.add('hidden'); }
+
+  const lista = document.getElementById('picagens-lista');
+  const regs = (PICAGENS[dataAtualPicagens]||[]).slice().sort((a,b)=>a.hora.localeCompare(b.hora));
+  lista.innerHTML = regs.map((r,idx)=>`
+    <li data-idx="${idx}">
+      <span class="dot ${r.tipo}"></span>
+      <span class="hora">${r.hora.slice(0,5)}</span>
+      <span class="tag">${r.tipo==='entrada'?'Entrada':'Saída'}</span>
+      ${r.manual?'<span class="manual-flag">manual</span>':''}
+      <button class="rm" data-idx="${idx}" title="remover">×</button>
+    </li>`).join('') || '<li class="muted">Sem picagens neste dia.</li>';
+
+  lista.querySelectorAll('li[data-idx]').forEach(li=>{
+    li.addEventListener('click', ()=> editarPicagem(Number(li.dataset.idx)));
+  });
+  lista.querySelectorAll('button.rm').forEach(b=>{
+    b.addEventListener('click', async (e)=>{
+      e.stopPropagation();
+      const idx = Number(b.dataset.idx);
+      PICAGENS[dataAtualPicagens].splice(idx,1);
+      await salvarPicagensDoDia(dataAtualPicagens);
+      renderTudo();
+    });
+  });
+}
+
+function editarPicagem(idx){
+  const regs = (PICAGENS[dataAtualPicagens]||[]).slice().sort((a,b)=>a.hora.localeCompare(b.hora));
+  const r = regs[idx];
+  if(!r) return;
+  abrirModal({
+    titulo: 'Editar picagem',
+    corpoHTML: `
+      <div class="form-row" style="margin-bottom:0;">
+        <input type="time" id="modal-hora" value="${r.hora.slice(0,5)}">
+        <select id="modal-tipo">
+          <option value="entrada" ${r.tipo==='entrada'?'selected':''}>Entrada</option>
+          <option value="saida" ${r.tipo==='saida'?'selected':''}>Saída</option>
+        </select>
+      </div>`,
+    textoConfirmar: 'Guardar',
+    onConfirmar: async ()=>{
+      const hora = document.getElementById('modal-hora').value;
+      const tipo = document.getElementById('modal-tipo').value;
+      if(!hora){ showToast('Indica uma hora.'); return false; }
+      const realIdx = PICAGENS[dataAtualPicagens].findIndex(x=>x.hora===r.hora && x.tipo===r.tipo);
+      if(realIdx>-1){
+        PICAGENS[dataAtualPicagens][realIdx] = {hora: hora+':00', tipo, manual:true};
+        await salvarPicagensDoDia(dataAtualPicagens);
+        renderTudo();
+      }
+    }
+  });
+}
+
+// ---------- Ausências ----------
+const selCodigo = document.getElementById('aus-codigo');
+selCodigo.innerHTML = AUSENCIAS.map(a=>`<option value="${a.codigo}">${a.codigo} — ${a.nome}</option>`).join('');
+selCodigo.addEventListener('change', ()=>{
+  const info = ausenciaInfo(selCodigo.value);
+  document.getElementById('aus-horas').classList.toggle('hidden', info.desconto!=='H');
+});
+selCodigo.dispatchEvent(new Event('change'));
+
+document.getElementById('btn-add-ausencia').addEventListener('click', async ()=>{
+  const codigo = selCodigo.value;
+  const inicio = document.getElementById('aus-data-inicio').value;
+  const fim = document.getElementById('aus-data-fim').value || inicio;
+  const obs = document.getElementById('aus-obs').value;
+  const info = ausenciaInfo(codigo);
+  const horas = info.desconto==='H' ? (Number(document.getElementById('aus-horas').value)||DIA_HORAS) : null;
+  if(!inicio){ showToast('Indica a data.'); return; }
+  let d = new Date(inicio+'T00:00:00');
+  const dFim = new Date(fim+'T00:00:00');
+  const criadas = [];
+  while(d<=dFim){
+    const dataISO = fmtISO(d);
+    const ref = await addDoc(collection(db,'users',uid,'ausencias'), { data:dataISO, codigo, horas, obs });
+    criadas.push({id:ref.id, data:dataISO, codigo, horas, obs});
+    d = addDias(d,1);
+  }
+  AUSENCIAS_REG = [...criadas, ...AUSENCIAS_REG];
+  showToast('Ausência registada ('+criadas.length+' dia(s)).');
+  renderTudo();
+});
+
+function renderAusencias(){
+  const tbody = document.getElementById('ausencias-tbody');
+  tbody.innerHTML = AUSENCIAS_REG.map(a=>{
+    const info = ausenciaInfo(a.codigo);
+    return `<tr data-id="${a.id}" style="cursor:pointer;">
+      <td>${a.data}</td>
+      <td>${a.codigo}</td>
+      <td>${info?.nome||''}</td>
+      <td>${info?.desconto ? `<span class="badge ${info.desconto}">${info.desconto}${info.desconto==='H'?' '+(a.horas||DIA_HORAS)+'h':''}</span>` : '<span class="muted">—</span>'}</td>
+      <td><button class="rm" data-id="${a.id}" title="remover">×</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">Sem registos.</td></tr>';
+
+  tbody.querySelectorAll('tr[data-id]').forEach(tr=>{
+    tr.addEventListener('click', ()=> editarAusencia(tr.dataset.id));
+  });
+  tbody.querySelectorAll('button.rm').forEach(b=>{
+    b.addEventListener('click', async (e)=>{
+      e.stopPropagation();
+      await deleteDoc(doc(db,'users',uid,'ausencias',b.dataset.id));
+      AUSENCIAS_REG = AUSENCIAS_REG.filter(x=>x.id!==b.dataset.id);
+      renderTudo();
+    });
+  });
+}
+
+function editarAusencia(id){
+  const a = AUSENCIAS_REG.find(x=>x.id===id);
+  if(!a) return;
+  const optionsHTML = AUSENCIAS.map(op=>`<option value="${op.codigo}" ${op.codigo===a.codigo?'selected':''}>${op.codigo} — ${op.nome}</option>`).join('');
+  const infoAtual = ausenciaInfo(a.codigo);
+  abrirModal({
+    titulo: 'Editar ausência',
+    corpoHTML: `
+      <div class="form-row" style="margin-bottom:0; flex-direction:column;">
+        <select id="modal-aus-codigo">${optionsHTML}</select>
+        <input type="date" id="modal-aus-data" value="${a.data}">
+        <input type="number" id="modal-aus-horas" step="0.5" placeholder="Horas a descontar" value="${a.horas||''}" class="${infoAtual?.desconto==='H'?'':'hidden'}">
+        <input type="text" id="modal-aus-obs" placeholder="Observações" value="${a.obs||''}">
+      </div>`,
+    textoConfirmar: 'Guardar',
+    onConfirmar: async ()=>{
+      const codigo = document.getElementById('modal-aus-codigo').value;
+      const data = document.getElementById('modal-aus-data').value;
+      const info = ausenciaInfo(codigo);
+      const horas = info.desconto==='H' ? (Number(document.getElementById('modal-aus-horas').value)||DIA_HORAS) : null;
+      const obs = document.getElementById('modal-aus-obs').value;
+      await updateDoc(doc(db,'users',uid,'ausencias',id), { codigo, data, horas, obs });
+      const idx = AUSENCIAS_REG.findIndex(x=>x.id===id);
+      AUSENCIAS_REG[idx] = { id, codigo, data, horas, obs };
+      showToast('Ausência atualizada.');
+      renderTudo();
+    }
+  });
+  document.getElementById('modal-aus-codigo').addEventListener('change', (e)=>{
+    const info2 = ausenciaInfo(e.target.value);
+    document.getElementById('modal-aus-horas').classList.toggle('hidden', info2.desconto!=='H');
+  });
+}
+
+// ---------- Férias ----------
+document.getElementById('btn-save-ferias').addEventListener('click', async ()=>{
+  ESTADO.feriasIniciais = {
+    admissao: Number(document.getElementById('ferias-admissao').value)||0,
+    anterior: Number(document.getElementById('ferias-anterior').value)||0,
+    curso: Number(document.getElementById('ferias-curso').value)||0,
+  };
+  await salvarConfig();
+  showToast('Saldos iniciais guardados.');
+  renderTudo();
+});
+function renderFerias(){
+  const ini = ESTADO.feriasIniciais||{admissao:0,anterior:0,curso:0};
+  document.getElementById('ferias-admissao').value = ini.admissao||0;
+  document.getElementById('ferias-anterior').value = ini.anterior||0;
+  document.getElementById('ferias-curso').value = ini.curso||0;
+  const resumo = feriasResumo();
+  document.getElementById('ferias-resumo-tbody').innerHTML = resumo.map(r=>`
+    <tr><td>${r.nome}</td><td class="num">${r.inicial}</td><td class="num">${r.usado}</td><td class="num">${r.restante}</td></tr>
+  `).join('');
+}
+
+// ---------- Histórico mensal (folha de ponto) ----------
+let mesAtualHistorico = fmtISO(new Date()).slice(0,7);
+document.getElementById('historico-mes').value = mesAtualHistorico;
+document.getElementById('historico-mes').addEventListener('change', e=>{
+  mesAtualHistorico = e.target.value; renderHistorico();
+});
+document.getElementById('mes-prev').addEventListener('click', ()=>{
+  const [a,m] = mesAtualHistorico.split('-').map(Number);
+  const d = new Date(a, m-2, 1);
+  mesAtualHistorico = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  document.getElementById('historico-mes').value = mesAtualHistorico; renderHistorico();
+});
+document.getElementById('mes-next').addEventListener('click', ()=>{
+  const [a,m] = mesAtualHistorico.split('-').map(Number);
+  const d = new Date(a, m, 1);
+  mesAtualHistorico = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+  document.getElementById('historico-mes').value = mesAtualHistorico; renderHistorico();
+});
+
+const DIAS_SEMANA = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+function renderHistorico(){
+  const [ano, mes] = mesAtualHistorico.split('-').map(Number);
+  const numDias = new Date(ano, mes, 0).getDate();
+  let totalMes = 0;
+  const linhas = [];
+  for(let dia=1; dia<=numDias; dia++){
+    const dataISO = `${ano}-${String(mes).padStart(2,'0')}-${String(dia).padStart(2,'0')}`;
+    const d = new Date(dataISO+'T00:00:00');
+    const wd = DIAS_SEMANA[d.getDay()];
+    const regs = (PICAGENS[dataISO]||[]).slice().sort((a,b)=>a.hora.localeCompare(b.hora));
+    const horasStr = regs.map(r=>r.hora.slice(0,5)+(r.tipo==='entrada'?'→':'←')).join(' ') || '—';
+    const trabalhado = trabalhadoNoDia(dataISO);
+    const ausenciaDia = ausenciasDeDiaTotal(dataISO);
+    const feriado = isFeriado(dataISO);
+    const fds = isFimDeSemana(dataISO);
+
+    let estado, diffHTML='<span class="muted">—</span>', classe='';
+    if(ausenciaDia){
+      const info = ausenciaInfo(ausenciaDia.codigo);
+      estado = ausenciaDia.codigo+' — '+(info?.nome||'');
+    } else if(feriado){
+      estado = 'Feriado: '+FERIADOS_MAP[dataISO]; classe='row-feriado';
+    } else if(fds){
+      estado = 'Fim de semana'; classe='row-feriado';
+    } else if(regs.length>0){
+      const diff = trabalhado - DIA_HORAS;
+      diffHTML = `<span class="${diff>=0?'diff-pos':'diff-neg'}">${diff>=0?'+':''}${fmtHoras(diff)}</span>`;
+      estado = 'Trabalhado';
+      totalMes += trabalhado;
+    } else if(dataISO < fmtISO(new Date())) {
+      estado = 'Sem picagens'; classe='row-falta';
+    } else {
+      estado = '—';
+    }
+
+    linhas.push(`<tr class="${classe}">
+      <td>${dataISO}</td><td>${wd}</td><td class="mono">${horasStr}</td>
+      <td class="num">${regs.length>0?fmtHoras(trabalhado):'—'}</td>
+      <td>${diffHTML}</td><td>${estado}</td>
+    </tr>`);
+  }
+  document.getElementById('historico-tbody').innerHTML = linhas.join('');
+  document.getElementById('historico-total').textContent = fmtHoras(totalMes);
+}
+
+// ---------- Comparação com relatório importado ----------
+document.getElementById('import-file').addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    try{
+      const wb = XLSX.read(ev.target.result, {type:'binary', cellDates:true});
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, {defval:''});
+      compararRelatorio(rows);
+    }catch(err){ showToast('Não consegui ler o ficheiro: '+err.message); }
+  };
+  reader.readAsBinaryString(file);
+});
+
+function normalizarDataImportada(valor){
+  if(valor instanceof Date) return fmtISO(valor);
+  const s = String(valor).trim();
+  // tenta DD/MM/YYYY ou YYYY-MM-DD
+  if(/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0,10);
+  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if(m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  return null;
+}
+function normalizarHorasImportadas(valor){
+  if(typeof valor==='number') return valor; // já em horas decimais (ou fração de dia, tratado à parte)
+  const s = String(valor).trim();
+  const m = s.match(/^(\d{1,2}):(\d{2})/);
+  if(m) return Number(m[1]) + Number(m[2])/60;
+  const n = Number(s.replace(',','.'));
+  return isNaN(n) ? null : n;
+}
+
+function compararRelatorio(rows){
+  if(!rows.length){ showToast('Ficheiro vazio.'); return; }
+  const colunas = Object.keys(rows[0]);
+  const colData = colunas.find(c=>/data|date/i.test(c)) || colunas[0];
+  const colHoras = colunas.find(c=>/hora|horas|total|worked|time/i.test(c) && c!==colData) || colunas[1];
+
+  const importado = {};
+  rows.forEach(r=>{
+    const dataISO = normalizarDataImportada(r[colData]);
+    let horas = normalizarHorasImportadas(r[colHoras]);
+    if(dataISO==null || horas==null) return;
+    if(horas>0 && horas<1 && r[colHoras] instanceof Object===false && typeof r[colHoras]==='number') horas = horas*24; // fração de dia do Excel
+    importado[dataISO] = horas;
+  });
+
+  const datas = new Set([...Object.keys(importado), ...Object.keys(PICAGENS)]);
+  const linhas = [...datas].sort().map(dataISO=>{
+    const doApp = trabalhadoNoDia(dataISO);
+    const daEmpresa = importado[dataISO];
+    if(daEmpresa===undefined) return null;
+    const diff = doApp - daEmpresa;
+    const okDiff = Math.abs(diff) < 0.05;
+    return `<tr>
+      <td>${dataISO}</td>
+      <td class="num">${fmtHoras(doApp)}</td>
+      <td class="num">${fmtHoras(daEmpresa)}</td>
+      <td class="num ${okDiff?'diff-ok':'diff-bad'}">${okDiff?'✓':(diff>0?'+':'')+fmtHoras(diff)}</td>
+    </tr>`;
+  }).filter(Boolean);
+  document.getElementById('comparacao-tbody').innerHTML = linhas.join('') || '<tr><td colspan="4" class="muted">Não foi possível cruzar datas — confirma o formato do ficheiro.</td></tr>';
+  showToast('Comparação feita: '+linhas.length+' dia(s) com correspondência.');
+}
+
+// ---------- Config / zeragem ----------
+document.getElementById('btn-zeragem').addEventListener('click', async ()=>{
+  if(!confirm('Confirmas a zeragem semestral? O saldo do banco de horas volta a 0.')) return;
+  ESTADO.ultimaZeragem = fmtISO(new Date());
+  await salvarConfig();
+  showToast('Zeragem semestral efetuada.');
+  renderTudo();
+});
+
+// ---------- Formatação ----------
+function fmtHoras(decimal){
+  const neg = decimal<0; const abs = Math.abs(decimal);
+  const h = Math.floor(abs); const m = Math.round((abs-h)*60);
+  return (neg?'-':'')+h+':'+String(m).padStart(2,'0');
+}
+
+// ---------- Render geral ----------
+let PREV_FOLGAS_DISPONIVEIS = null;
+function renderDashboard(){
+  const {saldoBancoHoras, folgasDisponiveis} = construirLedger();
+
+  if(PREV_FOLGAS_DISPONIVEIS!==null && folgasDisponiveis>PREV_FOLGAS_DISPONIVEIS){
+    showToast('🎉 Nova folga transitada gerada!');
+  }
+  PREV_FOLGAS_DISPONIVEIS = folgasDisponiveis;
+
+  const pill = document.getElementById('pill-banco');
+  pill.textContent = fmtHoras(saldoBancoHoras);
+  pill.className = 'mono';
+  pill.style.color = saldoBancoHoras>=0 ? 'var(--pos)' : 'var(--neg)';
+
+  document.getElementById('dash-banco').textContent = fmtHoras(saldoBancoHoras);
+  document.getElementById('dash-banco').className = 'value mono '+(saldoBancoHoras>=0?'pos':'neg');
+  document.getElementById('dash-folgas').textContent = folgasDisponiveis;
+
+  const faltas = calcularPicagensEmFalta();
+  const cardFaltas = document.getElementById('card-faltas');
+  cardFaltas.classList.toggle('hidden', faltas.length===0);
+  document.getElementById('faltas-lista').innerHTML = faltas.map(d=>`
+    <div class="falta-item">
+      <span>${d}</span>
+      <button class="ghost falta-ir" data-data="${d}">Ver dia</button>
+    </div>`).join('');
+  document.querySelectorAll('.falta-ir').forEach(b=>{
+    b.addEventListener('click', ()=>{
+      dataAtualPicagens = b.dataset.data;
+      document.querySelectorAll('nav.tabs button').forEach(btn=>btn.classList.toggle('active', btn.dataset.tab==='picagens'));
+      ['dashboard','picagens','ausencias','ferias','historico','config'].forEach(t=>{
+        document.getElementById('tab-'+t).classList.toggle('hidden', t!=='picagens');
+      });
+      renderPicagens();
+    });
+  });
+
+  renderSparkline();
+
+  const resumo = feriasResumo();
+  const totalFerias = resumo.reduce((s,r)=>s+r.restante,0);
+  document.getElementById('dash-ferias-total').textContent = totalFerias;
+  document.getElementById('dash-fa-admissao').textContent = resumo.find(r=>r.cat==='admissao').restante;
+  document.getElementById('dash-fa-anterior').textContent = resumo.find(r=>r.cat==='anterior').restante;
+  document.getElementById('dash-fa-curso').textContent = resumo.find(r=>r.cat==='curso').restante;
+
+  // semana / mes
+  const hoje = new Date();
+  const diaSemana = (hoje.getDay()+6)%7; // 0=Segunda
+  const inicioSemana = addDias(hoje, -diaSemana);
+  const inicioMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  let totalSemana=0, totalMes=0;
+  Object.keys(PICAGENS).forEach(dataISO=>{
+    const d = new Date(dataISO+'T00:00:00');
+    const t = trabalhadoNoDia(dataISO);
+    if(d>=inicioSemana && d<=hoje) totalSemana+=t;
+    if(d>=inicioMes && d<=hoje) totalMes+=t;
+  });
+  document.getElementById('stat-semana').textContent = fmtHoras(totalSemana);
+  document.getElementById('stat-mes').textContent = fmtHoras(totalMes);
+
+  document.getElementById('cfg-saldo-atual').textContent = fmtHoras(saldoBancoHoras);
+  document.getElementById('cfg-ultima-zeragem').textContent = ESTADO.ultimaZeragem || 'nunca';
+}
+
+function renderRelogioHoje(){
+  const hoje = fmtISO(new Date());
+  const trabalhado = trabalhadoNoDia(hoje);
+  const restante = Math.max(0, DIA_HORAS - trabalhado);
+  const excedente = Math.max(0, trabalhado - DIA_HORAS);
+
+  document.getElementById('stat-hoje-trabalhado').textContent = fmtHoras(trabalhado);
+
+  const estadoEl = document.getElementById('stat-hoje-estado');
+  const regsHoje = (PICAGENS[hoje]||[]);
+  const emAberto = regsHoje.length%2===1 && regsHoje.length>0;
+  estadoEl.textContent = emAberto ? 'Em curso' : (regsHoje.length? 'Fechado' : 'Sem picagens');
+
+  const totalSegundos = 3600*DIA_HORAS;
+  const feito = Math.min(totalSegundos, trabalhado*3600);
+  const perc = feito/totalSegundos;
+  const circ = 2*Math.PI*72;
+  const ring = document.getElementById('ring-fg');
+  ring.setAttribute('stroke-dasharray', circ);
+  ring.setAttribute('stroke-dashoffset', circ*(1-perc));
+  ring.style.stroke = excedente>0 ? 'var(--pos)' : 'var(--amber)';
+
+  const timeEl = document.getElementById('ring-time');
+  const subEl = document.getElementById('ring-sub');
+  if(excedente>0){
+    timeEl.textContent = '+'+fmtHorasRelogio(excedente);
+    subEl.textContent = 'acima das 7h';
+  } else {
+    timeEl.textContent = fmtHorasRelogio(restante);
+    subEl.textContent = emAberto ? 'até completar 7h' : 'em falta hoje';
+  }
+}
+function fmtHorasRelogio(decimalHoras){
+  const totalSeg = Math.round(decimalHoras*3600);
+  const h = Math.floor(totalSeg/3600), m = Math.floor((totalSeg%3600)/60), s = totalSeg%60;
+  return [h,m,s].map(n=>String(n).padStart(2,'0')).join(':');
+}
+
+function renderTudo(){
+  renderDashboard();
+  renderRelogioHoje();
+  renderPicagens();
+  renderAusencias();
+  renderFerias();
+  if(!document.getElementById('tab-historico').classList.contains('hidden')) renderHistorico();
+}
+setInterval(()=>{ if(uid) renderRelogioHoje(); }, 1000);
+
+// ---------- Exportação Excel ----------
+document.getElementById('btn-export').addEventListener('click', ()=>{
+  const wb = XLSX.utils.book_new();
+
+  const picRows = [['Data','Hora','Tipo','Manual']];
+  Object.keys(PICAGENS).sort().forEach(dataISO=>{
+    (PICAGENS[dataISO]||[]).slice().sort((a,b)=>a.hora.localeCompare(b.hora)).forEach(r=>{
+      picRows.push([dataISO, r.hora, r.tipo, r.manual?'Sim':'Não']);
+    });
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(picRows), 'Picagens');
+
+  const ausRows = [['Data','Código','Descrição','Tipo Desconto','Horas','Observações']];
+  AUSENCIAS_REG.slice().sort((a,b)=>a.data.localeCompare(b.data)).forEach(a=>{
+    const info = ausenciaInfo(a.codigo);
+    ausRows.push([a.data, a.codigo, info?.nome||'', info?.desconto||'', a.horas||'', a.obs||'']);
+  });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(ausRows), 'Ausências');
+
+  const {saldoBancoHoras, folgasDisponiveis} = construirLedger();
+  const resumoFerias = feriasResumo();
+  const resumoRows = [
+    ['Resumo', ''],
+    ['Saldo banco de horas (decimal)', saldoBancoHoras.toFixed(2)],
+    ['Saldo banco de horas (h:mm)', fmtHoras(saldoBancoHoras)],
+    ['Folgas transitadas disponíveis', folgasDisponiveis],
+    ['Última zeragem', ESTADO.ultimaZeragem||'nunca'],
+    [''],
+    ['Férias', 'Inicial', 'Usado', 'Restante'],
+    ...resumoFerias.map(r=>[r.nome, r.inicial, r.usado, r.restante]),
+  ];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(resumoRows), 'Resumo');
+
+  XLSX.writeFile(wb, 'controlo-ponto_'+fmtISO(new Date())+'.xlsx');
+});
+
+// ---------- Auth ----------
+document.getElementById('btn-login').addEventListener('click', async ()=>{
+  try{
+    await signInWithEmailAndPassword(auth, document.getElementById('login-email').value, document.getElementById('login-pass').value);
+  }catch(e){ document.getElementById('login-error').textContent = e.message; }
+});
+document.getElementById('btn-signup').addEventListener('click', async ()=>{
+  try{
+    await createUserWithEmailAndPassword(auth, document.getElementById('login-email').value, document.getElementById('login-pass').value);
+  }catch(e){ document.getElementById('login-error').textContent = e.message; }
+});
+document.getElementById('btn-logout').addEventListener('click', ()=> signOut(auth));
+
+onAuthStateChanged(auth, async (user)=>{
+  if(user){
+    uid = user.uid;
+    document.getElementById('login-screen').classList.add('hidden');
+    document.getElementById('app').classList.remove('hidden');
+    carregarFeriados();
+    await carregarTudo();
+  } else {
+    uid = null;
+    document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('app').classList.add('hidden');
+  }
+});
+</script>
+</body>
+</html>
